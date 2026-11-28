@@ -981,8 +981,9 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   }
 
   /* ---------- novidades (aparece 1x por atualização) ---------- */
-  const VERSAO = '2026-11-06b';
+  const VERSAO = '2026-11-28';
   const NOVIDADES = [
+    ['Resumo', 'Removidos, por enquanto, a aba Orçamento e os cards "Quanto posso gastar no mês" e "Para gastar hoje".', '2026-11-28'],
     ['Prints', 'Novo: botão + > "Print do celular". Envie prints do app do banco (cartão ou conta) e eu leio os lançamentos. Você confere de onde é cada um (conta corrente ou cartão) antes de importar.', '2026-11-06b'],
     ['Conta corrente', 'Agora você lança receitas e gastos da conta na mão (botão +), sem precisar de extrato. A fatura do cartão continua funcionando, só que opcional.', '2026-11-04d'],
     ['Resumo', 'O orçamento (quanto posso gastar, barra e "para gastar hoje") agora conta só a conta corrente. O cartão fica no card "Cartão até agora".', '2026-11-06'],
@@ -1047,7 +1048,7 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   }
 
   /* ---------- renderização ---------- */
-  const TABS = [['resumo', 'Resumo'], ['orcamento', 'Orçamento'], ['transacoes', 'Transações'], ['despesas', 'Despesas'], ['decidir', 'Decidir'], ['parcelas', 'Parcelas'], ['recorrentes', 'Assinaturas'], ['metas', 'Metas']];
+  const TABS = [['resumo', 'Resumo'], ['transacoes', 'Transações'], ['despesas', 'Despesas'], ['decidir', 'Decidir'], ['parcelas', 'Parcelas'], ['recorrentes', 'Assinaturas'], ['metas', 'Metas']];
   const TITLES = { resumo: 'Visão geral', orcamento: 'Orçamento', transacoes: 'Transações', despesas: 'Despesas', decidir: 'Decidir', parcelas: 'Parcelamentos', recorrentes: 'Assinaturas', metas: 'Metas', reserva: 'Reserva', ajustes: 'Ajustes' };
   const isDark = () => { const t = S.settings.tema; return t === 'dark' || (t !== 'light' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); };
   function render() {
@@ -1058,7 +1059,7 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
     tabs.innerHTML = TABS.map(([k, l]) => '<button class="ptab' + (view.name === k ? ' on' : '') + '" data-act="go" data-v="' + k + '">' + l + '</button>').join('');
     document.querySelector('[data-act=menu]').innerHTML = ic('menu');
     $('themeBtn').innerHTML = ic(isDark() ? 'sun' : 'moon');
-    $('fab').hidden = !['resumo', 'transacoes', 'orcamento'].includes(view.name) || view.selMode;
+    $('fab').hidden = !['resumo', 'transacoes'].includes(view.name) || view.selMode;
     const fn = { resumo: vResumo, orcamento: vOrcamento, transacoes: vTransacoes, despesas: vDespesas, decidir: vDecidir, parcelas: vParcelas, recorrentes: vRecorrentes, metas: vMetas, reserva: vReserva, ajustes: vAjustes }[view.name];
     $('view').innerHTML = fn();
     renderSelbar();
@@ -1085,15 +1086,6 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
     const m = currentMonth(), ref = refDate(); const v = E.visaoMes(S, ref); const al = E.alertas(S, today());
     if (!S.tx.length && !S.contas.length && !S.assinaturas.length && !S.settings.renda) return '<div class="card hero">' + illo('coins') + '<h2>Vamos começar</h2><p class="muted small" style="margin-bottom:14px">Informe o que você tem na conta e lance suas receitas e gastos quando quiser. A fatura do cartão é opcional, envie se e quando preferir.</p><div class="stack"><button class="btn" data-act="saldoEdit">O que tenho na conta</button><button class="btn ghost" data-act="newExpense">Lançar gasto</button><button class="btn ghost" data-act="newIncome">Lançar receita</button><button class="btn ghost" data-act="pickPrint">Enviar print do celular</button><button class="btn ghost" data-act="pickFile">Enviar fatura do cartão</button></div></div>' + (S.settings.saldoConta != null ? saldoCard() : '') + (S.settings.renda ? '' : '<div class="card"><h2>Renda mensal</h2><p class="muted small" style="margin-bottom:10px">Com a renda eu calculo quanto você ainda pode gastar no mês.</p><button class="btn small" data-act="rendaEdit">Informar renda</button></div>');
     let h = monthNav();
-    if (v.posso == null) {
-      h += '<div class="card hero"><h2>Quanto posso gastar</h2><p class="muted" style="margin-bottom:12px">Informe sua renda para eu calcular quanto ainda pode gastar no mês.</p><button class="btn small" data-act="goAjustes">Informar renda</button></div>';
-    } else {
-      const usado = v.gasto + v.parcelasPendentes + v.assPend + v.contasPend, pct = v.plano.plano ? usado / v.plano.plano * 100 : 0, cls = pct > 100 ? 'bad' : pct > 85 ? 'warn' : 'ok';
-      const dias = m === E.ym(today()) ? Math.max(1, new Date(+m.slice(0, 4), +m.slice(5), 0).getDate() - new Date().getDate() + 1) : null;
-      h += '<div class="card hero"><div class="row between small muted"><span>Quanto posso gastar no mês</span><span>' + brl0(v.plano.plano) + '</span></div><div style="margin:8px 0 14px">' + bigMoney(v.posso) + ' <span class="muted">' + (v.posso < 0 ? 'acima do plano' : 'livres') + '</span></div><div class="bar ' + cls + '"><i style="width:' + Math.min(100, pct) + '%"></i></div><div class="row between small muted" style="margin-top:10px"><span>Gastou ' + brl0(v.gasto) + (v.parcelasPendentes ? ' + ' + brl0(v.parcelasPendentes) + ' em parcelas' : '') + (v.assPend ? ' + ' + brl0(v.assPend) + ' em assinaturas' : '') + (v.contasPend ? ' + ' + brl0(v.contasPend) + ' em despesas' : '') + '</span><span>' + Math.round(pct) + '%</span></div>' +
-        '</div>';
-    }
-    h += diaCard(v);
     const somaConta = (cc) => S.tx.filter((t) => E.ym(t.data) === m && E.isExpense(t) && (t.conta === 'cartao') === cc).reduce((s, t) => s - t.valor, 0);
     h += '<div class="grid2"><div class="card"><h2>Cartão até agora</h2><div class="mid">' + brl(somaConta(true)) + '</div></div><div class="card"><h2>Gastos</h2><div class="mid">' + brl(somaConta(false)) + '</div><p class="muted small" style="margin-top:2px">conta corrente</p></div><div class="card" style="grid-column:1/-1"><h2>Receitas</h2><div class="mid pos">' + brl(v.receita) + '</div></div></div>';
     h += saldoCard();
@@ -1234,7 +1226,7 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
       const proximo = r.veredito === 'nao' ? 'Esta compra levaria seus gastos a ' + rd(pc) + '% da renda. Vale esperar, juntar antes ou parcelar em mais vezes.' : r.veredito === 'espere' ? r.texto : r.veredito === 'cabe' ? 'Neste mês seus gastos iriam a ' + rd(pc) + '% da renda: sobram só ' + Math.max(0, 100 - rd(pc)) + '% para guardar. Se preferir, junte antes.' : 'Neste mês seus gastos iriam a ' + rd(pc) + '% da renda. Pode comprar tranquila.';
       h += '<div class="row between" style="margin:2px 0 12px"><button class="back-l" data-act="dBack2">' + ic('back') + '<span>Voltar</span></button><span class="muted small">A resposta</span></div>';
       h += '<div class="card hero"><p class="muted small">' + esc(d.item) + ' de ' + brl(+d.preco) + ', ' + forma + '</p><div class="res-t serif">' + esc(r.titulo) + '</div><p class="res-s">' + esc(sub) + '</p><div class="rbar"><i style="width:' + Math.min(100, pc) + '%"></i><u style="left:' + Math.min(100, lim) + '%"></u></div><p class="muted small" style="margin-top:8px">' + rd(ph) + '% hoje → ' + rd(pc) + '% com a compra · limite ' + lim + '%</p></div>';
-      if (ph >= lim * 0.85 || pc > lim) h += '<div class="alert-soft">Seu plano está ' + (ph >= lim ? 'apertado' : 'quase cheio') + ': ' + rd(ph) + '% da renda já tem destino. <button class="link" data-act="go" data-v="orcamento">Ver onde abrir espaço</button></div>';
+      if (ph >= lim * 0.85 || pc > lim) h += '<div class="alert-soft">Seu plano está ' + (ph >= lim ? 'apertado' : 'quase cheio') + ': ' + rd(ph) + '% da renda já tem destino.</div>';
       h += '<div class="card"><p class="muted small" style="margin-bottom:8px">Próximo passo</p><p class="next-t">' + esc(proximo) + '</p></div>';
       h += '<span class="ul-l">Mudar a compra</span><div class="pills" style="margin:10px 0 18px">' + [['preciso', 'Preciso mesmo'], ['quero', 'Quero muito'], ['impulso', 'Impulso']].map(([k, l]) => '<button class="pill' + (d.nec === k ? ' on' : '') + '" data-act="dNecRe" data-v="' + k + '">' + l + '</button>').join('') + '</div>';
       h += '<button class="ul-l" data-act="dHow">Como cheguei nisso</button>';
@@ -1464,7 +1456,7 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   /* ---------- ações ---------- */
   const A = {
     go: (el) => { closeSheet(); view.name = el.dataset.v; view.selMode = false; view.sel.clear(); render(); window.scrollTo(0, 0); },
-    menu: () => openSheet('<p class="muted small">Conectada como <b>' + esc(nick) + '</b></p><h3 class="serif" style="font-size:30px">Menu</h3><div class="card" style="padding:4px 16px;margin-top:12px">' + [['resumo', 'Visão geral'], ['orcamento', 'Orçamento'], ['transacoes', 'Transações'], ['despesas', 'Despesas'], ['decidir', 'Decidir'], ['parcelas', 'Parcelamentos'], ['recorrentes', 'Assinaturas'], ['metas', 'Metas'], ['reserva', 'Reserva de emergência'], ['ajustes', 'Ajustes']].map(([k, l]) => '<button class="menu-item" data-act="go" data-v="' + k + '"><b>' + l + '</b><span class="muted">›</span></button>').join('') + '<button class="menu-item" data-act="novidades"><b>O que tem de novo</b><span class="muted">›</span></button><button class="menu-item" data-act="logout"><b>Sair</b><span class="muted">›</span></button></div>'),
+    menu: () => openSheet('<p class="muted small">Conectada como <b>' + esc(nick) + '</b></p><h3 class="serif" style="font-size:30px">Menu</h3><div class="card" style="padding:4px 16px;margin-top:12px">' + [['resumo', 'Visão geral'], ['transacoes', 'Transações'], ['despesas', 'Despesas'], ['decidir', 'Decidir'], ['parcelas', 'Parcelamentos'], ['recorrentes', 'Assinaturas'], ['metas', 'Metas'], ['reserva', 'Reserva de emergência'], ['ajustes', 'Ajustes']].map(([k, l]) => '<button class="menu-item" data-act="go" data-v="' + k + '"><b>' + l + '</b><span class="muted">›</span></button>').join('') + '<button class="menu-item" data-act="novidades"><b>O que tem de novo</b><span class="muted">›</span></button><button class="menu-item" data-act="logout"><b>Sair</b><span class="muted">›</span></button></div>'),
     toggleTheme: () => { S.settings.tema = isDark() ? 'light' : 'dark'; applyTheme(); save(); render(); },
     mnow: () => { view.month = null; render(); },
     plus: sheetPlus, closeSheet,
