@@ -426,21 +426,27 @@ window.FT_CONFIG = {
 
   /* ---------- Extrato conta corrente Itaú (.xls via SheetJS) ---------- */
   function parseItauXLS(rows, today) {
-    // rows: array de arrays (sheet "Lançamentos")
-    const out = []; let saldoInicial = null;
-    let hi = rows.findIndex(r => String(r[0] || '').trim().toLowerCase() === 'data');
+    // extrato de conta: cabeçalho "data | lançamento | ... | valor | saldos" em qualquer coluna
+    const out = []; let saldoInicial = null; const cell = (x) => (x == null ? '' : x);
+    const hi = rows.findIndex(r => (r || []).some(x => /^data$/i.test(String(cell(x)).trim())) && (r || []).some(x => /^(lan[cç]amento|hist)/i.test(String(cell(x)).trim())));
     if (hi < 0) return { transacoes: [], saldoInicial: null, erro: 'cabeçalho não encontrado' };
-    const hoje = today || new Date();
+    const H = rows[hi].map(x => String(cell(x)).trim().toLowerCase());
+    const iD = H.indexOf('data'), iN = H.findIndex(h => /^(lan[cç]amento|hist)/.test(h)), iV = H.findIndex(h => /^valor/.test(h)), iS = H.findIndex(h => /saldo/.test(h));
+    const toISO = (x) => {
+      if (x instanceof Date) return x.toISOString().slice(0, 10);
+      if (typeof x === 'number') return new Date(Math.round((x - 25569) * 864e5)).toISOString().slice(0, 10);
+      const m = String(x).match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : null;
+    };
+    const hoje = (today || new Date()).toISOString().slice(0, 10);
     for (let i = hi + 1; i < rows.length; i++) {
-      const r = rows[i]; if (!r || !r[0]) continue;
-      const nome = String(r[1] || '').trim();
-      if (/^SALDO ANTERIOR/i.test(nome)) { saldoInicial = brNum(r[4]); continue; }
-      if (/^SALDO TOTAL/i.test(nome) || /^SALDO/i.test(nome)) continue;
-      const dm = String(r[0]).match(/(\d{2})\/(\d{2})\/(\d{4})/); if (!dm) continue;
-      const d = new Date(+dm[3], +dm[2] - 1, +dm[1]); if (d > hoje) continue; // sem lançamentos futuros
-      const valor = typeof r[3] === 'number' ? r[3] : brNum(r[3]); if (isNaN(valor)) continue;
+      const r = rows[i]; if (!r) continue; const data = toISO(r[iD]); if (!data) continue;
+      const nome = String(cell(r[iN])).trim();
+      if (/^SALDO ANTERIOR/i.test(nome)) { saldoInicial = brNum(r[iS >= 0 ? iS : iV]); continue; }
+      if (/^SALDO/i.test(nome)) continue;
+      if (data > hoje) continue; // sem lançamentos futuros
+      const valor = typeof r[iV] === 'number' ? r[iV] : brNum(r[iV]); if (isNaN(valor)) continue;
       out.push({
-        data: iso(+dm[1], +dm[2], +dm[3]), nome: cleanName(nome.replace(/\s*\d{2}\/\d{2}$/, '')),
+        data, nome: cleanName(nome.replace(/\s*\d{2}\/\d{2}$/, '')),
         valor, origem: 'conta', transferenciaFatura: /FATURA PAGA|PAGTO.*FATURA|PAGAMENTO.*CART/i.test(nome)
       });
     }
@@ -453,6 +459,8 @@ window.FT_CONFIG = {
     const hi = rows.findIndex(r => (r || []).some(x => /^lan[cç]amento$/i.test(String(cell(x)).trim())) && (r || []).some(x => /^data$/i.test(String(cell(x)).trim())));
     if (hi < 0) return null;
     const H = rows[hi].map(x => String(cell(x)).trim().toLowerCase());
+    const titulo = rows.slice(0, hi).some(r => (r || []).some(x => /fatura/i.test(String(cell(x)))));
+    if (H.some(h => /saldo/.test(h)) || !(H.some(h => /parcela/.test(h)) || titulo)) return null; // extrato de conta não é fatura
     const iD = H.indexOf('data'), iN = H.findIndex(h => /^lan[cç]amento$/.test(h)), iP = H.findIndex(h => /parcela/.test(h)), iV = H.findIndex(h => /^valor/.test(h));
     const toISO = (x) => {
       if (x instanceof Date) return x.toISOString().slice(0, 10);
@@ -662,9 +670,10 @@ window.FT_CONFIG = {
         man.parcela = l.parcela || man.parcela; res.mesclados++; markSeen(S, man.id); return;
       }
       const invest = !!l.investimento || /APLICA[CÇ]|RES\.? ?APLIC|RESGATE|CDB|POUPAN|COFRINHO/i.test(l.nome);
-      const transfer = !!l.transferenciaFatura || invest;
+      const faturaPaga = !!l.transferenciaFatura || /FATURA PAGA|PAGAMENTO (DE )?FATURA|PGTO FATURA|PAGTO.*FATURA|PAGAMENTO COM SALDO/i.test(l.nome);
+      const transfer = faturaPaga || invest;
       const k0 = ruleKey(l.nome);
-      let cat = transfer ? (invest ? 'Transferência' : 'Cartão de Crédito') : S.rules[k0] || (l.valor > 0 && conta === 'cc' ? 'Receita' : guessCat(S, l.nome, l.categoriaSugerida));
+      let cat = transfer ? (invest && !faturaPaga ? 'Transferência' : 'Cartão de Crédito') : S.rules[k0] || (l.valor > 0 && conta === 'cc' ? 'Receita' : guessCat(S, l.nome, l.categoriaSugerida));
       const t = { id: uid(), data: l.data, nome: l.nome, nomeOrig: l.nome, valor: l.valor, conta, cat, origem: source, parcela: l.parcela || null, transfer, internacional: !!l.internacional, dataCompra: l.dataCompra || null, fat: meta && meta.fechamentoISO ? meta.fechamentoISO.slice(0, 7) : null };
       S.tx.push(t); markSeen(S, t.id); res.novos++; res.ids.push(t.id);
       if (!cat) res.perguntar.push(t.id);
@@ -973,6 +982,16 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
 
   /* ---------- persistência e sincronização ---------- */
   const LSK = () => 'ft2_state_' + nick;
+  const fixMoji = (s) => { s = String(s == null ? '' : s); if (!/Ã[\u0080-\u00BF]/.test(s)) return s; try { return decodeURIComponent(escape(s)); } catch (e) { return s; } };
+  const FATURA_RE = /FATURA PAGA|PAGAMENTO (DE )?FATURA|PGTO FATURA|PAGTO.*FATURA|PAGAMENTO COM SALDO/i;
+  function repairTx(o) {
+    o.tx.forEach((t) => {
+      if (t.origem === 'manual') return;
+      const n = fixMoji(t.nome); if (n !== t.nome) { if (t.nomeOrig === t.nome) t.nomeOrig = n; t.nome = n; }
+      if (FATURA_RE.test(t.nome) && !t.transfer) { t.transfer = true; t.cat = 'Cartão de Crédito'; }
+      if (t.conta === 'cartao' && !t.fat && !t.parcela && /^(PIX|PAG BOLETO|FATURA PAGA|APLICACAO|PAY |TED|DOC)/i.test(t.nome)) { t.conta = 'cc'; if (t.valor > 0 && !t.transfer) t.valor = -t.valor; if (t.transfer && t.valor > 0) t.valor = -t.valor; }
+    });
+  }
   function normalize(d) {
     const base = E.newState();
     const o = Object.assign(base, d || {});
@@ -982,6 +1001,7 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
     o.cats.forEach((c) => { if (c.name === 'Cartão de Crédito' && c.color === '#8a8a93') c.color = '#7b6df0'; });
     ['rules', 'budget', 'dismissed', 'contasMes'].forEach((k) => { if (!o[k] || typeof o[k] !== 'object') o[k] = {}; });
     o.metas.forEach((m) => { if (!m.inicio) m.inicio = today(); if (m.atual0 == null) m.atual0 = +m.atual || 0; });
+    repairTx(o);
     return o;
   }
   function persistLocal() { try { const { _seen, ...clean } = S; Cloud.LS.set(LSK(), JSON.stringify({ S: clean, dirty })); } catch (e) {} }
@@ -1022,8 +1042,9 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   }
 
   /* ---------- novidades (aparece 1x por atualização) ---------- */
-  const VERSAO = '2026-12-04c';
+  const VERSAO = '2026-12-04d';
   const NOVIDADES = [
+    ['Arquivos', 'Pagamento de fatura vindo do extrato agora é tratado como transferência (não conta como gasto). Corrigi lançamentos do extrato que tinham ficado como cartão e nomes com acento quebrado. Excluir lançamentos também pede um segundo toque.', '2026-12-04d'],
     ['Editar lançamento', 'Agora dá para trocar entre Despesa, Receita e Transferência ao editar. O valor aparece sempre positivo e o tipo define o sinal. O desfazer de envios pede um segundo toque para confirmar.', '2026-12-04c'],
     ['Arquivos', 'Agora há "Extrato da conta corrente" e "Fatura do cartão" separados no botão +, e "Arquivos enviados" (no + e em Ajustes) para desfazer qualquer envio.', '2026-12-04b'],
     ['Mês corrente', 'O app sempre abre no mês atual (Resumo, Transações e Despesas), mesmo que ele ainda não tenha lançamentos.', '2026-12-04'],
@@ -1426,6 +1447,7 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
     const lines = name.endsWith('.ofx') ? P.parseOFX(txt) : P.parseCSV(txt, { card: kind ? kind === 'cartao' : /fatura|cart[aã]o|invoice/.test(name) });
     if (!lines.length) throw new Error('Não achei lançamentos nesse arquivo. Primeira linha: “' + txt.split(/\r?\n/).filter(Boolean)[0].slice(0, 80) + '”. Me mande esse trecho que eu ajusto.');
     if (name.endsWith('.ofx') && kind === 'cartao') lines.forEach((l) => { l.origem = 'cartao'; });
+    lines.forEach((l) => { l.nome = fixMoji(l.nome); });
     return { lines, source: lines[0].origem === 'cartao' ? 'fatura' : 'extrato' };
   }
 
@@ -1588,7 +1610,7 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
     selMode: () => { view.selMode = !view.selMode; view.sel.clear(); render(); }, selAll: () => { filteredTx().forEach((t) => view.sel.add(t.id)); render(); },
     bulkCat: () => { if (!view.sel.size) return toastMsg('Selecione lançamentos.'); openSheet('<h3>Categoria para ' + view.sel.size + ' lançamento(s)</h3><div style="height:10px"></div>' + catChips('', 'bulkApply')); },
     bulkApply: (el) => { S.tx.forEach((t) => { if (view.sel.has(t.id)) t.cat = el.dataset.c; }); save(); view.sel.clear(); view.selMode = false; closeSheet(); render(); },
-    bulkDel: () => { if (!view.sel.size || !confirm('Excluir ' + view.sel.size + ' lançamento(s)?')) return; S.tx = S.tx.filter((t) => !view.sel.has(t.id)); save(); view.sel.clear(); view.selMode = false; render(); },
+    bulkDel: (el) => { if (!view.sel.size) return; confirmTap(el, () => { S.tx = S.tx.filter((t) => !view.sel.has(t.id)); save(); view.sel.clear(); view.selMode = false; render(); }); },
     startAsk: () => maybeAsk(true, true), askCat: (el) => askApply(el.dataset.c),
     askHelp: () => toastMsg('Escolha a categoria. Vou lembrar dela para lançamentos parecidos.'),
     askConferir: () => { if (!sheet_ask) return; sheet_ask.arr.forEach((t) => { t.cat = 'A conferir'; }); askQueue = askQueue.filter((k) => k !== sheet_ask.k); save(); showAsk(); },
