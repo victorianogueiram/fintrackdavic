@@ -645,7 +645,7 @@ window.FT_CONFIG = {
 
   /* importa linhas de extrato/fatura: mescla com lançamentos manuais e evita duplicidade */
   function importLines(S, lines, source, meta) {
-    const res = { novos: 0, duplicados: 0, mesclados: 0, perguntar: [] };
+    const res = { novos: 0, duplicados: 0, mesclados: 0, perguntar: [], ids: [], snaps: [], fat: null };
     lines.forEach(l0 => {
       const l = Object.assign({}, l0);
       if (meta && meta.fechamentoISO && l.parcela && l.parcela.n > 1) { l.dataCompra = l.data; l.data = meta.fechamentoISO; }
@@ -658,7 +658,7 @@ window.FT_CONFIG = {
       const man = S.tx.find(t => t.origem === 'manual' && !t.casado && Math.abs(t.valor - l.valor) < 0.005 &&
         Math.abs((new Date(t.data) - new Date(l.data)) / 864e5) <= 4 && (t.conta === conta || !t.conta));
       if (man) {
-        man.casado = true; man.origem = source; man.data = l.data; man.nomeOrig = l.nome; man.conta = conta;
+        res.snaps.push(JSON.parse(JSON.stringify(man))); man.casado = true; man.origem = source; man.data = l.data; man.nomeOrig = l.nome; man.conta = conta;
         man.parcela = l.parcela || man.parcela; res.mesclados++; markSeen(S, man.id); return;
       }
       const invest = !!l.investimento || /APLICA[CÇ]|RES\.? ?APLIC|RESGATE|CDB|POUPAN|COFRINHO/i.test(l.nome);
@@ -666,11 +666,11 @@ window.FT_CONFIG = {
       const k0 = ruleKey(l.nome);
       let cat = transfer ? (invest ? 'Transferência' : 'Cartão de Crédito') : S.rules[k0] || (l.valor > 0 && conta === 'cc' ? 'Receita' : guessCat(S, l.nome, l.categoriaSugerida));
       const t = { id: uid(), data: l.data, nome: l.nome, nomeOrig: l.nome, valor: l.valor, conta, cat, origem: source, parcela: l.parcela || null, transfer, internacional: !!l.internacional, dataCompra: l.dataCompra || null, fat: meta && meta.fechamentoISO ? meta.fechamentoISO.slice(0, 7) : null };
-      S.tx.push(t); markSeen(S, t.id); res.novos++;
+      S.tx.push(t); markSeen(S, t.id); res.novos++; res.ids.push(t.id);
       if (!cat) res.perguntar.push(t.id);
     });
     S._seen = null;
-    if (meta) { const ant = S.faturas.find(f => f.vencimento === meta.vencimento); S.faturas = S.faturas.filter(f => f.vencimento !== meta.vencimento).concat([ant && ant.paga ? { ...meta, paga: true } : meta]); }
+    if (meta) { const ant = S.faturas.find(f => f.vencimento === meta.vencimento); res.fat = { venc: meta.vencimento, ant: ant ? JSON.parse(JSON.stringify(ant)) : null }; S.faturas = S.faturas.filter(f => f.vencimento !== meta.vencimento).concat([ant && ant.paga ? { ...meta, paga: true } : meta]); }
     return res;
   }
   function markSeen(S, id) { (S._seen = S._seen || new Set()).add(id); }
@@ -1022,8 +1022,9 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   }
 
   /* ---------- novidades (aparece 1x por atualização) ---------- */
-  const VERSAO = '2026-12-04';
+  const VERSAO = '2026-12-04b';
   const NOVIDADES = [
+    ['Arquivos', 'Agora há "Extrato da conta corrente" e "Fatura do cartão" separados no botão +, e "Arquivos enviados" (no + e em Ajustes) para desfazer qualquer envio.', '2026-12-04b'],
     ['Mês corrente', 'O app sempre abre no mês atual (Resumo, Transações e Despesas), mesmo que ele ainda não tenha lançamentos.', '2026-12-04'],
     ['Parcelas', 'Agora dá para adicionar parcelamentos na mão e editar ou remover qualquer um, inclusive os que vieram da fatura.', '2026-12-04'],
     ['Resumo', 'Removidos, por enquanto, a aba Orçamento e os cards "Quanto posso gastar no mês" e "Para gastar hoje".', '2026-11-28'],
@@ -1125,7 +1126,7 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   }
   function vResumo() {
     const m = currentMonth(), ref = refDate(); const v = E.visaoMes(S, ref); const al = E.alertas(S, today());
-    if (!S.tx.length && !S.contas.length && !S.assinaturas.length && !S.settings.renda) return '<div class="card hero">' + illo('coins') + '<h2>Vamos começar</h2><p class="muted small" style="margin-bottom:14px">Informe o que você tem na conta e lance suas receitas e gastos quando quiser. A fatura do cartão é opcional, envie se e quando preferir.</p><div class="stack"><button class="btn" data-act="saldoEdit">O que tenho na conta</button><button class="btn ghost" data-act="newExpense">Lançar gasto</button><button class="btn ghost" data-act="newIncome">Lançar receita</button><button class="btn ghost" data-act="pickPrint">Enviar print do celular</button><button class="btn ghost" data-act="pickFile">Enviar fatura do cartão</button></div></div>' + (S.settings.saldoConta != null ? saldoCard() : '') + (S.settings.renda ? '' : '<div class="card"><h2>Renda mensal</h2><p class="muted small" style="margin-bottom:10px">Com a renda eu calculo quanto você ainda pode gastar no mês.</p><button class="btn small" data-act="rendaEdit">Informar renda</button></div>');
+    if (!S.tx.length && !S.contas.length && !S.assinaturas.length && !S.settings.renda) return '<div class="card hero">' + illo('coins') + '<h2>Vamos começar</h2><p class="muted small" style="margin-bottom:14px">Informe o que você tem na conta e lance suas receitas e gastos quando quiser. A fatura do cartão é opcional, envie se e quando preferir.</p><div class="stack"><button class="btn" data-act="saldoEdit">O que tenho na conta</button><button class="btn ghost" data-act="newExpense">Lançar gasto</button><button class="btn ghost" data-act="newIncome">Lançar receita</button><button class="btn ghost" data-act="pickPrint">Enviar print do celular</button><button class="btn ghost" data-act="pickExtrato">Enviar extrato da conta</button><button class="btn ghost" data-act="pickFile">Enviar fatura do cartão</button></div></div>' + (S.settings.saldoConta != null ? saldoCard() : '') + (S.settings.renda ? '' : '<div class="card"><h2>Renda mensal</h2><p class="muted small" style="margin-bottom:10px">Com a renda eu calculo quanto você ainda pode gastar no mês.</p><button class="btn small" data-act="rendaEdit">Informar renda</button></div>');
     let h = monthNav();
     const somaConta = (cc) => S.tx.filter((t) => E.ym(t.data) === m && E.isExpense(t) && (t.conta === 'cartao') === cc).reduce((s, t) => s - t.valor, 0);
     h += '<div class="grid2"><div class="card"><h2>Cartão até agora</h2><div class="mid">' + brl(somaConta(true)) + '</div></div><div class="card"><h2>Gastos</h2><div class="mid">' + brl(somaConta(false)) + '</div><p class="muted small" style="margin-top:2px">conta corrente</p></div><div class="card" style="grid-column:1/-1"><h2>Receitas</h2><div class="mid pos">' + brl(v.receita) + '</div></div></div>';
@@ -1339,7 +1340,7 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
     const s = S.settings;
     return back() + '<div class="card"><h2>Orçamento</h2><label class="f" style="margin-top:0">Renda mensal</label><input class="input" id="aRenda" inputmode="numeric" data-mask="money" value="' + (s.renda ? fmtIn(s.renda) : '') + '"><label class="f">Limite de gasto (% da renda)</label><input class="input" id="aLim" inputmode="numeric" value="' + s.limitePct + '"><div style="height:14px"></div><button class="btn" data-act="saveAjustes">Salvar</button></div>' +
       '<div class="card"><h2>Aparência</h2><div class="seg">' + [['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => '<button class="' + (s.tema === k ? 'on' : '') + '" data-act="tema" data-v="' + k + '">' + l + '</button>').join('') + '</div></div>' +
-      '<div class="card" style="padding:4px 16px"><button class="menu-item" data-act="catsMgr"><b>Categorias</b><span class="muted">›</span></button><button class="menu-item" data-act="exportBk"><b>Exportar backup</b><span class="muted">›</span></button><button class="menu-item" data-act="importBk"><b>Importar backup</b><span class="muted">›</span></button><button class="menu-item" data-act="logout"><b>Sair</b><span class="muted">›</span></button></div>' +
+      '<div class="card" style="padding:4px 16px"><button class="menu-item" data-act="importsMgr"><b>Arquivos enviados</b><span class="muted">›</span></button><button class="menu-item" data-act="catsMgr"><b>Categorias</b><span class="muted">›</span></button><button class="menu-item" data-act="exportBk"><b>Exportar backup</b><span class="muted">›</span></button><button class="menu-item" data-act="importBk"><b>Importar backup</b><span class="muted">›</span></button><button class="menu-item" data-act="logout"><b>Sair</b><span class="muted">›</span></button></div>' +
       '<button class="btn danger" data-act="wipe">Apagar todos os dados</button>';
   }
 
@@ -1360,7 +1361,7 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
 
   function sheetPlus() {
     const o = (act, icn, t, d) => '<button class="opt row-opt" data-act="' + act + '"><span class="ti">' + ic(icn) + '</span><span><b>' + t + '</b><span class="sub">' + d + '</span></span></button>';
-    openSheet(sheetHead('Adicionar', null) + o('newExpense', 'receipt', 'Lançar gasto', 'Registre um gasto da conta ou do cartão em segundos') + o('newIncome', 'coins', 'Lançar receita', 'Salário, Pix recebido, entradas na conta corrente') + o('saldoEdit', 'wallet', 'O que tenho na conta', 'Informe o saldo atual da conta corrente') + o('pickPrint', 'image', 'Print do celular', 'Tire um print do app do banco (cartão ou conta) e eu leio os lançamentos') + o('pickFile', 'file-arrow-up', 'Fatura do cartão', 'Opcional: Excel, CSV, OFX ou PDF da fatura (ou extrato)'));
+    openSheet(sheetHead('Adicionar', null) + o('newExpense', 'receipt', 'Lançar gasto', 'Registre um gasto da conta ou do cartão em segundos') + o('newIncome', 'coins', 'Lançar receita', 'Salário, Pix recebido, entradas na conta corrente') + o('saldoEdit', 'wallet', 'O que tenho na conta', 'Informe o saldo atual da conta corrente') + o('pickPrint', 'image', 'Print do celular', 'Tire um print do app do banco (cartão ou conta) e eu leio os lançamentos') + o('pickExtrato', 'wallet', 'Extrato da conta corrente', 'Excel, CSV ou OFX do extrato do banco') + o('pickFile', 'file-arrow-up', 'Fatura do cartão', 'Excel, CSV, OFX ou PDF da fatura') + o('importsMgr', 'list', 'Arquivos enviados', 'Ver e desfazer envios anteriores'));
   }
   function sheetIncome() {
     openSheet(sheetHead('Nova receita', 'plus') + '<div class="item-card"><span class="il">Quanto entrou?</span><input class="bare big-in" id="iVal" inputmode="numeric" data-mask="money" placeholder="R$ 0,00"><input class="bare nm-in" id="iNome" placeholder="Descrição, ex.: salário, Pix da Bia"><div class="pills"><span class="pill on" style="pointer-events:none">Conta corrente</span><input class="pill dt" id="iData" type="date" value="' + today() + '"></div></div><div style="height:16px"></div><button class="btn" data-act="saveIncome">Lançar receita</button>');
@@ -1399,12 +1400,13 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   function askApply(cat) { if (!sheet_ask) return; E.learn(S, sheet_ask.arr[0], cat); askQueue = askQueue.filter((k) => k !== sheet_ask.k); save(); showAsk(); }
 
   /* ---------- importação ---------- */
-  async function readFileLines(file) {
+  async function readFileLines(file, kind) {
     const name = file.name.toLowerCase();
     if (name.endsWith('.pdf')) {
       pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
       const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise; const pages = [];
       for (let i = 1; i <= doc.numPages; i++) { const pg = await doc.getPage(i); const vp = pg.getViewport({ scale: 1 }); const tc = await pg.getTextContent(); pages.push({ width: vp.width, items: tc.items.map((it) => ({ str: it.str, x: it.transform[4], y: it.transform[5], w: it.width })) }); }
+      if (kind === 'cc') throw new Error('PDF de fatura de cartão. Envie por “Fatura do cartão”.');
       const r = P.parseItauCardPages(pages);
       if (!r.lancamentos.length || !r.resumo.total) throw new Error('Não reconheci essa fatura. Se puder, envie o arquivo da fatura em CSV ou o PDF original do Itaú.');
       const iso = (s) => s ? s.slice(6) + '-' + s.slice(3, 5) + '-' + s.slice(0, 2) : null;
@@ -1413,19 +1415,21 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
     if (/\.(xls|xlsx)$/.test(name)) {
       const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); const sh = wb.Sheets['Lançamentos'] || wb.Sheets[wb.SheetNames[0]];
       const rowsX = XLSX.utils.sheet_to_json(sh, { header: 1, raw: true }); const fx = P.parseItauFaturaXLS(rowsX);
-      if (fx && fx.lancamentos.length) return { lines: fx.lancamentos, source: 'fatura', meta: fx.meta, check: true };
+      if (fx && fx.lancamentos.length) { if (kind === 'cc') throw new Error('Esse arquivo é uma fatura de cartão. Envie por “Fatura do cartão”.'); return { lines: fx.lancamentos, source: 'fatura', meta: fx.meta, check: true }; }
+      if (kind === 'cartao') throw new Error('Esse arquivo parece ser extrato de conta, não fatura. Envie por “Extrato da conta corrente”.');
       const r = P.parseItauXLS(rowsX, new Date());
       if (!r.transacoes.length) throw new Error('Não encontrei lançamentos nesse Excel.');
       return { lines: r.transacoes, source: 'extrato' };
     }
     const buf = await file.arrayBuffer(); let txt; try { txt = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (_) { txt = new TextDecoder('windows-1252').decode(buf); }
-    const lines = name.endsWith('.ofx') ? P.parseOFX(txt) : P.parseCSV(txt, { card: /fatura|cart[aã]o|invoice/.test(name) });
+    const lines = name.endsWith('.ofx') ? P.parseOFX(txt) : P.parseCSV(txt, { card: kind ? kind === 'cartao' : /fatura|cart[aã]o|invoice/.test(name) });
     if (!lines.length) throw new Error('Não achei lançamentos nesse arquivo. Primeira linha: “' + txt.split(/\r?\n/).filter(Boolean)[0].slice(0, 80) + '”. Me mande esse trecho que eu ajusto.');
+    if (name.endsWith('.ofx') && kind === 'cartao') lines.forEach((l) => { l.origem = 'cartao'; });
     return { lines, source: lines[0].origem === 'cartao' ? 'fatura' : 'extrato' };
   }
 
   /* ---------- prints do celular (OCR) ---------- */
-  let prints = [], printGroups = [], tessW = null;
+  let prints = [], printGroups = [], tessW = null, pickKind = null;
   function loadTess() {
     return new Promise((ok, no) => {
       if (window.Tesseract) return ok();
@@ -1479,19 +1483,46 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   function prSave() {
     const sel = prints.filter((x) => x.incluir); if (!sel.length) return;
     const lines = sel.map((it) => ({ data: it.data, nome: it.nome.trim() || 'Lançamento', valor: it.receita ? it.valorAbs : -it.valorAbs, origem: it.conta, transferenciaFatura: !!it.fatura, investimento: it.transfer && !it.fatura }));
-    const res = E.importLines(S, lines, 'print', null);
+    const res = E.importLines(S, lines, 'print', null); logImport('Print do celular', lines.every((l) => l.origem === 'cartao') ? 'cartao' : 'cc', res);
     prints = []; printGroups = []; save(); closeSheet(); view.month = null; render();
     toastMsg('Print: ' + res.novos + ' novo' + (res.novos === 1 ? '' : 's') + (res.mesclados ? ', ' + res.mesclados + ' mesclado(s) com seus lançamentos' : '') + (res.duplicados ? ', ' + res.duplicados + ' já existia(m)' : ''));
     maybeAsk(true);
   }
-  async function handleFiles(files) {
+  /* ---------- histórico de arquivos enviados / desfazer ---------- */
+  function logImport(nome, kind, res) {
+    S.imports = (S.imports || []).concat([{ id: E.uid(), nome, em: Date.now(), kind, ids: res.ids, snaps: res.snaps, fat: res.fat, mesclados: res.mesclados, duplicados: res.duplicados }]).slice(-30);
+  }
+  function legacyGroups() {
+    const known = new Set(); (S.imports || []).forEach((i) => i.ids.forEach((x) => known.add(x)));
+    const g = {}; S.tx.forEach((t) => { if (['fatura', 'extrato', 'print'].includes(t.origem) && !known.has(t.id)) { const k = t.origem + '|' + t.conta + '|' + (t.fat || t.data.slice(0, 7)); (g[k] = g[k] || []).push(t.id); } });
+    return Object.entries(g).map(([k, ids]) => { const [o, c, m] = k.split('|'); return { k, ids, label: (o === 'fatura' ? 'Fatura' : o === 'print' ? 'Print' : 'Extrato') + ' · ' + (c === 'cartao' ? 'cartão' : 'conta corrente') + ' · ' + m.slice(5) + '/' + m.slice(0, 4) }; });
+  }
+  function sheetImports() {
+    const L = (S.imports || []).slice().reverse(), G = legacyGroups();
+    const row = (act, id, t, sub, btn) => '<div class="row between" style="padding:12px 0;border-bottom:1px solid var(--line);gap:10px"><div style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis">' + esc(t) + '</b><span class="muted small">' + esc(sub) + '</span></div><button class="btn small danger" data-act="' + act + '" data-id="' + esc(id) + '">' + btn + '</button></div>';
+    let h = sheetHead('Arquivos enviados', null) + '<p class="muted small" style="margin:0 0 10px">Desfazer remove os lançamentos que vieram daquele envio. O que você lançou na mão não é tocado.</p>';
+    if (!L.length && !G.length) h += '<div class="empty">Nenhum arquivo enviado ainda.</div>';
+    if (L.length) h += '<div class="card" style="padding:4px 16px">' + L.map((i) => row('impUndo', i.id, i.nome, (i.kind === 'cartao' ? 'Cartão' : 'Conta corrente') + ' · ' + new Date(i.em).toLocaleDateString('pt-BR') + ' · ' + i.ids.length + ' lançamento(s)' + (i.mesclados ? ' + ' + i.mesclados + ' mesclado(s)' : ''), 'Desfazer')).join('') + '</div>';
+    if (G.length) h += '<h3 style="margin:16px 0 6px;font-size:15px">Envios anteriores</h3><div class="card" style="padding:4px 16px">' + G.map((g) => row('impUndoL', g.k, g.label, g.ids.length + ' lançamento(s)', 'Remover')).join('') + '</div>';
+    openSheet(h);
+  }
+  function undoImport(id) {
+    const i = (S.imports || []).find((x) => x.id === id); if (!i) return;
+    const ids = new Set(i.ids); S.tx = S.tx.filter((t) => !ids.has(t.id));
+    (i.snaps || []).forEach((sn) => { const t = S.tx.find((x) => x.id === sn.id); if (t) { Object.keys(t).forEach((k) => delete t[k]); Object.assign(t, sn); } });
+    if (i.fat) { S.faturas = S.faturas.filter((f) => f.vencimento !== i.fat.venc); if (i.fat.ant) S.faturas.push(i.fat.ant); }
+    S.imports = S.imports.filter((x) => x.id !== id); save(); render(); sheetImports(); toastMsg('Envio desfeito');
+  }
+  function undoLegacy(k) { const g = legacyGroups().find((x) => x.k === k); if (!g) return; const ids = new Set(g.ids); S.tx = S.tx.filter((t) => !ids.has(t.id)); save(); render(); sheetImports(); toastMsg('Lançamentos removidos'); }
+
+  async function handleFiles(files, kind) {
     const imgs = files.filter((f) => /^image\//.test(f.type)); if (imgs.length) { if (imgs.length === files.length) return handlePrints(imgs); files = files.filter((f) => !/^image\//.test(f.type)); }
     closeSheet(); let msg = [];
     for (const f of files) {
       toastMsg('Lendo ' + f.name + '…');
       try {
-        const r = await readFileLines(f); const res = E.importLines(S, r.lines, r.source, r.meta);
-        msg.push((r.source === 'fatura' ? 'Fatura' : 'Extrato') + ': ' + res.novos + ' novos' + (res.mesclados ? ', ' + res.mesclados + ' mesclados com seus lançamentos' : '') + (res.duplicados ? ', ' + res.duplicados + ' já existiam' : '') + (r.check === false ? ' (confira o total!)' : ''));
+        const r = await readFileLines(f, kind); const res = E.importLines(S, r.lines, r.source, r.meta); logImport(f.name, r.lines[0] && r.lines[0].origem === 'cartao' ? 'cartao' : 'cc', res);
+        msg.push((r.source === 'fatura' ? 'Fatura do cartão' : 'Extrato da conta') + ': ' + res.novos + ' novos' + (res.mesclados ? ', ' + res.mesclados + ' mesclados com seus lançamentos' : '') + (res.duplicados ? ', ' + res.duplicados + ' já existiam' : '') + (r.check === false ? ' (confira o total!)' : ''));
       } catch (e) { msg.push(f.name + ': ' + e.message); }
     }
     save(); view.month = null; render(); toastMsg(msg.join('\n')); maybeAsk(true);
@@ -1510,7 +1541,9 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
     prConta: (el) => { const it = prints.find((x) => x.id === el.dataset.id); if (it) { prSetConta(it, el.dataset.v); showPrints(); } },
     prSinal: (el) => { const it = prints.find((x) => x.id === el.dataset.id); if (it) { it.receita = el.dataset.v === '1'; showPrints(); } },
     prSave,
-    pickFile: () => { closeSheet(); $('fileIn').value = ''; $('fileIn').click(); },
+    pickFile: () => { closeSheet(); pickKind = 'cartao'; $('fileIn').value = ''; $('fileIn').click(); },
+    pickExtrato: () => { closeSheet(); pickKind = 'cc'; $('fileIn').value = ''; $('fileIn').click(); },
+    importsMgr: sheetImports, impUndo: (el) => { if (confirm('Desfazer esse envio? Os lançamentos dele serão removidos.')) undoImport(el.dataset.id); }, impUndoL: (el) => { if (confirm('Remover esses lançamentos?')) undoLegacy(el.dataset.id); },
     fatPaga: (el) => { const f = S.faturas.find((x) => x.vencimento === el.dataset.v); if (f) { f.paga = true; save(); render(); toastMsg('Fatura marcada como paga'); } },
     newExpense: sheetExpense, newIncome: sheetIncome,
     saveIncome: () => { const v = parseBR($('iVal').value), nome = $('iNome').value.trim() || 'Receita'; if (!(v > 0)) return toastMsg('Informe o valor.'); E.addManual(S, { data: $('iData').value || today(), nome, valor: v, receita: true }); save(); closeSheet(); view.month = null; render(); toastMsg('Receita lançada'); },
@@ -1693,7 +1726,7 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.closest('#login')) doLoginAct(); });
   $('imgIn').addEventListener('change', (e) => { if (e.target.files.length) handlePrints([...e.target.files]); });
   document.addEventListener('input', (e) => { const id = e.target.dataset && e.target.dataset.pnome; if (!id) return; const it = prints.find((x) => x.id === id); if (it) it.nome = e.target.value; });
-  $('fileIn').addEventListener('change', (e) => { if (e.target.files.length) handleFiles([...e.target.files]); });
+  $('fileIn').addEventListener('change', (e) => { if (e.target.files.length) handleFiles([...e.target.files], pickKind); });
 
   /* expõe para testes */
   window.__ft = { get S() { return S; }, set S(v) { S = v; }, render, view };
