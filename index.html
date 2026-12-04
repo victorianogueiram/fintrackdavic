@@ -662,14 +662,14 @@ window.FT_CONFIG = {
     S.tx.filter(t => t.parcela && t.conta === 'cartao').forEach(t => {
       const k = ruleKey(t.nomeOrig || t.nome) + '|' + t.parcela.de + '|' + r2(Math.abs(t.valor)).toFixed(0);
       const cur = series[k];
-      if (!cur || t.parcela.n > cur.n) series[k] = { nome: t.nome, n: t.parcela.n, de: t.parcela.de, valor: Math.abs(t.valor), ultima: t.data, fat: t.fat || null, cat: t.cat };
+      if (!cur || t.parcela.n > cur.n) series[k] = { key: k, manual: false, nome: t.nome, n: t.parcela.n, de: t.parcela.de, valor: Math.abs(t.valor), proximo: addMonths(t.fat || ym(t.data), 1), cat: t.cat };
     });
-    const base = ym(today);
-    return Object.values(series).map(s => {
-      const restantes = s.de - s.n;
-      // próxima cobrança: mês seguinte à última cobrança observada
-      const proximoMes = addMonths(s.fat || ym(s.ultima), 1);
-      const meses = []; for (let i = 0; i < restantes; i++) meses.push(addMonths(proximoMes, i));
+    const ov = S.parcOv || {};
+    const list = Object.values(series).map(s => { const o = ov[s.key]; return o ? (o.del ? null : { ...s, ...o }) : s; }).filter(Boolean);
+    (S.parcManual || []).forEach(m => list.push({ key: m.id, manual: true, nome: m.nome, n: m.n, de: m.de, valor: m.valor, proximo: m.proximo, cat: 'Outros' }));
+    return list.map(s => {
+      const restantes = Math.max(0, s.de - s.n);
+      const meses = []; for (let i = 0; i < restantes; i++) meses.push(addMonths(s.proximo, i));
       return { ...s, restantes, restanteTotal: r2(restantes * s.valor), meses };
     }).filter(s => s.restantes > 0).sort((a, b) => a.meses[0] < b.meses[0] ? -1 : 1);
   }
@@ -981,8 +981,10 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   }
 
   /* ---------- novidades (aparece 1x por atualização) ---------- */
-  const VERSAO = '2026-11-28';
+  const VERSAO = '2026-12-04';
   const NOVIDADES = [
+    ['Mês corrente', 'O app sempre abre no mês atual (Resumo, Transações e Despesas), mesmo que ele ainda não tenha lançamentos.', '2026-12-04'],
+    ['Parcelas', 'Agora dá para adicionar parcelamentos na mão e editar ou remover qualquer um, inclusive os que vieram da fatura.', '2026-12-04'],
     ['Resumo', 'Removidos, por enquanto, a aba Orçamento e os cards "Quanto posso gastar no mês" e "Para gastar hoje".', '2026-11-28'],
     ['Prints', 'Novo: botão + > "Print do celular". Envie prints do app do banco (cartão ou conta) e eu leio os lançamentos. Você confere de onde é cada um (conta corrente ou cartão) antes de importar.', '2026-11-06b'],
     ['Conta corrente', 'Agora você lança receitas e gastos da conta na mão (botão +), sem precisar de extrato. A fatura do cartão continua funcionando, só que opcional.', '2026-11-04d'],
@@ -1029,9 +1031,7 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
 
   /* ---------- helpers de dados ---------- */
   function currentMonth() {
-    if (view.month) return view.month;
-    const ms = E.monthsWithData(S); const nowM = E.ym(today());
-    view.month = ms.includes(nowM) || !ms.length ? nowM : ms[ms.length - 1]; return view.month;
+    return view.month || E.ym(today());
   }
   const refDate = () => (currentMonth() === E.ym(today()) ? today() : currentMonth() + '-15');
   function filteredTx() {
@@ -1242,11 +1242,12 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   /* ----- Seções extras ----- */
   const back = () => '';
   function vParcelas() {
-    const Pp = E.parcelamentos(S, today()); if (!Pp.length) return back() + '<div class="empty">' + illo('calendar') + 'Nenhum parcelamento em andamento.<br>Eles aparecem quando você envia a fatura do cartão.</div>';
+    const Pp = E.parcelamentos(S, today()); const nb = '<button class="btn" data-act="parcNew" style="margin-bottom:12px">Nova parcela</button>';
+    if (!Pp.length) return back() + nb + '<div class="empty">' + illo('calendar') + 'Nenhum parcelamento em andamento.<br>Adicione na mão ou envie a fatura do cartão.</div>';
     const total = Pp.reduce((s, p) => s + p.restanteTotal, 0); const start = E.addMonths(E.ym(today()), 0); const comp = E.compromissosPorMes(Pp, Pp.reduce((m, p) => (p.meses[0] < m ? p.meses[0] : m), Pp[0].meses[0]), 8);
-    let h = back() + '<div class="card hero"><h2>Ainda vai pagar</h2><div class="big">' + brl(total) + '</div><p class="muted small">em ' + Pp.length + ' parcelamentos</p></div>';
+    let h = back() + nb + '<div class="card hero"><h2>Ainda vai pagar</h2><div class="big">' + brl(total) + '</div><p class="muted small">em ' + Pp.length + ' parcelamentos</p></div>';
     h += '<div class="card"><h2>Mês a mês</h2>' + Object.entries(comp).filter(([, v]) => v > 0).map(([m, v]) => '<div class="row between" style="padding:6px 0"><span class="cap">' + esc(E.monthLabel(m)) + '</span><b class="money">' + brl(v) + '</b></div>').join('') + '</div>';
-    h += '<div class="card"><h2>Em andamento</h2>' + Pp.map((p) => '<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="row between"><b>' + esc(p.nome) + '</b><span class="money">' + brl(p.valor) + '</span></div><div class="muted small" style="margin:2px 0 6px">Parcela ' + p.n + ' de ' + p.de + ' · faltam ' + p.restantes + ' (' + brl(p.restanteTotal) + ')</div><div class="bar"><i style="width:' + (p.n / p.de * 100) + '%"></i></div><div class="chips" style="margin-top:8px">' + p.meses.map((m) => '<span class="chip" style="padding:4px 10px;font-size:12px">' + m.slice(5) + '/' + m.slice(2, 4) + '</span>').join('') + '</div></div>').join('') + '</div>';
+    h += '<div class="card"><h2>Em andamento</h2>' + Pp.map((p) => '<div data-act="parcEdit" data-k="' + esc(p.key) + '" style="padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer"><div class="row between"><b>' + esc(p.nome) + '</b><span class="money">' + brl(p.valor) + '</span></div><div class="muted small" style="margin:2px 0 6px">Parcela ' + p.n + ' de ' + p.de + ' · faltam ' + p.restantes + ' (' + brl(p.restanteTotal) + ')</div><div class="bar"><i style="width:' + (p.n / p.de * 100) + '%"></i></div><div class="chips" style="margin-top:8px">' + p.meses.map((m) => '<span class="chip" style="padding:4px 10px;font-size:12px">' + m.slice(5) + '/' + m.slice(2, 4) + '</span>').join('') + '</div></div>').join('') + '</div>';
     return h;
   }
   function vRecorrentes() {
@@ -1521,6 +1522,16 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
       save(); closeSheet(); render();
     },
     delConta: (el) => { S.contas = (S.contas || []).filter((c) => c.id !== el.dataset.id); Object.values(S.contasMes || {}).forEach((o) => delete o[el.dataset.id]); save(); closeSheet(); render(); },
+    parcNew: () => sheetParc(null), parcEdit: (el) => sheetParc(E.parcelamentos(S, today()).find((x) => x.key === el.dataset.k)),
+    saveParc: (el) => {
+      const nome = $('pNome').value.trim(), valor = parseBR($('pVal').value), n = parseInt($('pN').value, 10), de = parseInt($('pDe').value, 10), proximo = $('pMes').value;
+      if (!nome || !(valor > 0) || !(de >= 1) || isNaN(n) || n < 0 || n >= de || !proximo) return toastMsg('Preencha nome, valor, parcelas pagas (menos que o total) e a próxima cobrança.');
+      const k = el.dataset.k, dados = { nome, valor, n, de, proximo };
+      if (k) { const m = (S.parcManual || []).find((x) => x.id === k); if (m) Object.assign(m, dados); else { S.parcOv = S.parcOv || {}; S.parcOv[k] = dados; } }
+      else { S.parcManual = S.parcManual || []; S.parcManual.push({ id: E.uid(), ...dados }); }
+      save(); closeSheet(); render();
+    },
+    delParc: (el) => { const k = el.dataset.k; if ((S.parcManual || []).some((x) => x.id === k)) S.parcManual = S.parcManual.filter((x) => x.id !== k); else { S.parcOv = S.parcOv || {}; S.parcOv[k] = { del: true }; } save(); closeSheet(); render(); },
     subNew: () => sheetSub(null), subEdit: (el) => sheetSub((S.assinaturas || []).find((s) => s.id === el.dataset.id)),
     subForma: (el) => { subForma = el.dataset.v; [...$('subFormas').children].forEach((b) => b.classList.toggle('on', b.dataset.v === subForma)); },
     subImp: (el) => { subImp = +el.dataset.v; [...$('subImps').children].forEach((b) => b.classList.toggle('on', +b.dataset.v === subImp)); },
@@ -1601,6 +1612,12 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
       '<p class="muted small" style="margin:10px 4px 0">Variável: o valor vale só para ' + esc(E.monthLabel(m)) + '. Fixa: vale para todos os meses.</p><div style="height:16px"></div><div class="stack"><button class="btn" data-act="saveConta" data-id="' + (c ? c.id : '') + '">Salvar</button>' + (c ? '<button class="btn danger" data-act="delConta" data-id="' + c.id + '">Excluir</button>' : '') + '</div>');
   }
   let subForma = 'cartao', subImp = 2;
+  function sheetParc(s) {
+    const prox = s ? s.proximo : E.addMonths(E.ym(today()), 1);
+    openSheet(sheetHead(s ? 'Editar parcelamento' : 'Nova parcela') + '<div class="item-card"><span class="il">Valor de cada parcela</span><input class="bare big-in" id="pVal" inputmode="numeric" data-mask="money" placeholder="R$ 0,00" value="' + (s ? fmtIn(s.valor) : '') + '"><input class="bare nm-in" id="pNome" placeholder="O que você parcelou?" value="' + esc(s ? s.nome : '') + '"></div>' +
+      '<div class="row" style="gap:10px"><div style="flex:1"><label class="f">Parcelas já pagas</label><input class="input" id="pN" inputmode="numeric" value="' + (s ? s.n : 0) + '"></div><div style="flex:1"><label class="f">Total de parcelas</label><input class="input" id="pDe" inputmode="numeric" value="' + (s ? s.de : '') + '"></div></div>' +
+      '<label class="f">Próxima cobrança</label><input class="input" id="pMes" type="month" value="' + prox + '"><div style="height:16px"></div><div class="stack"><button class="btn" data-act="saveParc" data-k="' + esc(s ? s.key : '') + '">Salvar</button>' + (s ? '<button class="btn danger" data-act="delParc" data-k="' + esc(s.key) + '">' + (s.manual ? 'Excluir' : 'Remover da lista') + '</button>' : '') + '</div>');
+  }
   function sheetSub(s) {
     subForma = s ? s.forma || 'cartao' : 'cartao'; subImp = s ? s.imp || 2 : 2;
     openSheet(sheetHead(s ? 'Editar assinatura' : 'Nova assinatura') + '<div class="item-card"><span class="il">Quanto custa por mês?</span><input class="bare big-in" id="sVal" inputmode="numeric" data-mask="money" placeholder="R$ 0,00" value="' + (s ? fmtIn(s.valor) : '') + '"><input class="bare nm-in" id="sNome" placeholder="Nome, ex.: Netflix, Spotify" value="' + esc(s ? s.nome : '') + '"><span class="il" style="display:block;margin-top:12px">Paga como?</span><div class="pills" id="subFormas"><button class="pill' + (subForma === 'cartao' ? ' on' : '') + '" data-act="subForma" data-v="cartao">Cartão de crédito</button><button class="pill' + (subForma === 'pix' ? ' on' : '') + '" data-act="subForma" data-v="pix">PIX</button></div><span class="il" style="display:block;margin-top:12px">Importância</span><div class="pills" id="subImps">' + [1, 2, 3].map((n) => '<button class="pill' + (subImp === n ? ' on' : '') + '" data-act="subImp" data-v="' + n + '">' + '⭐'.repeat(n) + '</button>').join('') + '</div><span class="il" style="display:block;margin-top:12px">Dia da cobrança</span><input class="bare nm-in" id="sDia" inputmode="numeric" maxlength="2" placeholder="Ex.: 15" value="' + (s ? s.dia : '') + '"></div><div style="height:16px"></div><div class="stack"><button class="btn" data-act="saveSub" data-id="' + (s ? s.id : '') + '">Salvar</button>' + (s ? '<button class="btn danger" data-act="delSub" data-id="' + s.id + '">Excluir</button>' : '') + '</div>');
