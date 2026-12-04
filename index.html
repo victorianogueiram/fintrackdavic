@@ -170,6 +170,7 @@ label.f { display: block; font-size: 12px; font-weight: 500; color: var(--muted)
 .tile { display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 14px 6px 12px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); font-size: 13px; color: var(--ink); text-align: center; line-height: 1.2; }
 .tile .ti { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; }
 .tile .ti svg { width: 24px; height: 24px; }
+.tiles.q .tile { padding: 10px 4px 9px; font-size: 12px; gap: 6px; border-radius: 16px; } .tiles.q .tile .ti { width: 38px; height: 38px; } .tiles.q .tile .ti svg { width: 20px; height: 20px; }
 .tile.on { background: var(--tile); border-color: var(--tile-line); box-shadow: inset 0 0 0 1px var(--tile-line); }
 .tile.new { border-style: dashed; background: transparent; }
 .btn.conferir { background: var(--tile); color: var(--ink); font-weight: 400; padding: 17px; }
@@ -1042,8 +1043,9 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   }
 
   /* ---------- novidades (aparece 1x por atualização) ---------- */
-  const VERSAO = '2026-12-04f';
+  const VERSAO = '2026-12-04g';
   const NOVIDADES = [
+    ['Início', 'Resumo virou Início, com atalhos coloridos para as outras telas. O card Gastos deu lugar ao Saldo da conta corrente. O aviso de plano estourado agora mostra onde o dinheiro foi e opções. Categorias têm limite editável. "Para onde foi o dinheiro" mostra o pagamento da fatura do cartão.', '2026-12-04g'],
     ['Resumo', '"Cartão até agora" agora mostra o valor da fatura em aberto do banco (a do último arquivo enviado) somado às compras que você lançou depois.', '2026-12-04f'],
     ['Parcelas', 'Parcelas da mesma compra que vinham de faturas diferentes com nomes levemente diferentes não aparecem mais duplicadas.', '2026-12-04e'],
     ['Arquivos', 'Pagamento de fatura vindo do extrato agora é tratado como transferência (não conta como gasto). Corrigi lançamentos do extrato que tinham ficado como cartão e nomes com acento quebrado. Excluir lançamentos também pede um segundo toque.', '2026-12-04d'],
@@ -1114,8 +1116,8 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   }
 
   /* ---------- renderização ---------- */
-  const TABS = [['resumo', 'Resumo'], ['transacoes', 'Transações'], ['despesas', 'Despesas'], ['decidir', 'Decidir'], ['parcelas', 'Parcelas'], ['recorrentes', 'Assinaturas'], ['metas', 'Metas']];
-  const TITLES = { resumo: 'Visão geral', orcamento: 'Orçamento', transacoes: 'Transações', despesas: 'Despesas', decidir: 'Decidir', parcelas: 'Parcelamentos', recorrentes: 'Assinaturas', metas: 'Metas', reserva: 'Reserva', ajustes: 'Ajustes' };
+  const TABS = [['resumo', 'Início'], ['transacoes', 'Transações'], ['despesas', 'Despesas'], ['decidir', 'Decidir'], ['parcelas', 'Parcelas'], ['recorrentes', 'Assinaturas'], ['metas', 'Metas']];
+  const TITLES = { resumo: 'Início', orcamento: 'Orçamento', transacoes: 'Transações', despesas: 'Despesas', decidir: 'Decidir', parcelas: 'Parcelamentos', recorrentes: 'Assinaturas', metas: 'Metas', reserva: 'Reserva', ajustes: 'Ajustes' };
   const isDark = () => { const t = S.settings.tema; return t === 'dark' || (t !== 'light' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); };
   function render() {
     if ($('app').hidden) return;
@@ -1164,14 +1166,17 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
     };
     const ca = cartaoAberto();
     const somaConta = (cc) => S.tx.filter((t) => E.ym(t.data) === m && E.isExpense(t) && (t.conta === 'cartao') === cc).reduce((s, t) => s - t.valor, 0);
-    h += '<div class="grid2"><div class="card"><h2>Cartão até agora</h2><div class="mid">' + brl(ca ? ca.valor : somaConta(true)) + '</div>' + (ca ? '<p class="muted small" style="margin-top:2px">fatura aberta · vence ' + esc(ca.venc.slice(0, 5)) + '</p>' : '') + '</div><div class="card"><h2>Gastos</h2><div class="mid">' + brl(somaConta(false)) + '</div><p class="muted small" style="margin-top:2px">conta corrente</p></div><div class="card" style="grid-column:1/-1"><h2>Receitas</h2><div class="mid pos">' + brl(v.receita) + '</div></div></div>';
-    h += saldoCard();
+    h += '<div class="grid2"><div class="card"><h2>Cartão até agora</h2><div class="mid">' + brl(ca ? ca.valor : somaConta(true)) + '</div>' + (ca ? '<p class="muted small" style="margin-top:2px">fatura aberta · vence ' + esc(ca.venc.slice(0, 5)) + '</p>' : '') + '</div><div class="card" data-act="saldoEdit"><h2>Saldo</h2><div class="mid">' + (S.settings.saldoConta != null ? brl(S.settings.saldoConta) : 'Informar') + '</div><p class="muted small" style="margin-top:2px">conta corrente</p></div><div class="card" style="grid-column:1/-1"><h2>Receitas</h2><div class="mid pos">' + brl(v.receita) + '</div></div></div>';
+    const QA = [['transacoes', 'Transações', 'list-bullets', '#6f9fd1'], ['despesas', 'Despesas', 'receipt', '#e0925a'], ['decidir', 'Decidir', 'sparkle', '#9c85d6'], ['parcelas', 'Parcelas', 'credit-card', '#d97a8e'], ['recorrentes', 'Assinaturas', 'repeat', '#5fb3a3'], ['metas', 'Metas', 'target', '#c9a24a']];
+    h += '<div class="tiles q" style="margin:0 0 14px">' + QA.map(([k, l, i, c]) => '<button class="tile" data-act="go" data-v="' + k + '"><span class="ti" style="background:' + c + '22;color:' + c + '">' + ic(i) + '</span><span class="tl">' + l + '</span></button>').join('') + '</div>';
     const fatMes = (x) => (x.vencimentoISO || (x.vencimento ? x.vencimento.slice(6) + '-' + x.vencimento.slice(3, 5) + '-' + x.vencimento.slice(0, 2) : '')).slice(0, 7);
     const f = S.faturas.filter((x) => !x.paga && fatMes(x) === m).sort((x, y) => (x.vencimentoISO < y.vencimentoISO ? 1 : -1))[0];
     if (f) h += '<div class="card"><h2>Fatura do cartão</h2><div class="row between"><div class="mid orange">' + brl(f.total) + '</div><div class="muted small">vence ' + esc(f.vencimento.slice(0, 5)) + '</div></div><button class="btn small ghost" style="margin-top:12px" data-act="fatPaga" data-v="' + esc(f.vencimento) + '">Já paguei</button></div>';
-    if (al.atencao.length) h += '<div class="stack" style="margin-bottom:14px"><b style="font-size:17px;display:block;padding:4px 4px 0">Precisa da sua atenção</b>' + al.atencao.map(alertItem).join('') + '</div>';
+    if (al.atencao.length) h += '<div class="stack" style="margin-bottom:14px"><b style="font-size:17px;display:block;padding:4px 4px 0">Precisa da sua atenção</b>' + al.atencao.map((a) => (a.tipo === 'estouro' || a.tipo === 'perto' ? estouroCard(a, v) : alertItem(a))).join('') + '</div>';
     if (al.bem.length) h += '<div class="card"><h2>Você está indo bem</h2><div class="stack">' + al.bem.map((b) => '<div class="note ok">' + esc(b.texto) + '</div>').join('') + '</div></div>';
-    const cats = Object.entries(v.porCat).sort((a, b) => b[1] - a[1]);
+    const porCat2 = { ...v.porCat }; const pagCartao = S.tx.filter((t) => E.ym(t.data) === m && t.transfer && t.cat === 'Cartão de Crédito' && t.conta === 'cc' && t.valor < 0).reduce((s, t) => s - t.valor, 0);
+    if (pagCartao > 0) porCat2['Cartão de Crédito'] = Math.round(pagCartao * 100) / 100;
+    const cats = Object.entries(porCat2).sort((a, b) => b[1] - a[1]);
     if (cats.length) {
       const max = cats[0][1];
       h += '<div class="card"><h2>Para onde foi o dinheiro</h2>' + cats.slice(0, 8).map(([c, val]) => { const co = catObj(c); return '<div class="cat-row" data-act="goCat" data-c="' + esc(c) + '"><div class="row between"><span class="row"><span class="badge" style="background:' + co.color + '22;color:' + co.color + '">' + esc(c) + '</span></span><span class="money">' + brl(val) + '</span></div><div class="bar"><i style="width:' + (val / max * 100) + '%;background:' + co.color + '"></i></div></div>'; }).join('') + '</div>';
@@ -1181,6 +1186,13 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   function saldoCard() {
     const st = S.settings, has = st.saldoConta != null;
     return '<div class="card" data-act="saldoEdit"><div class="row between"><div><h2 style="margin-bottom:4px">O que tenho na conta</h2><div class="mid">' + (has ? brl(st.saldoConta) : 'Informar saldo') + '</div></div><span class="link">' + (has ? 'Atualizar' : 'Adicionar') + '</span></div>' + (has && st.saldoData ? '<p class="muted small" style="margin-top:6px">Atualizado em ' + dm(st.saldoData) + '</p>' : '') + '</div>';
+  }
+  function estouroCard(a, v) {
+    const pl = v.plano, fonte = pl.somaLimites > 0 ? 'soma dos limites das categorias' : 'renda × ' + S.settings.limitePct + '%';
+    const top = Object.entries(v.porCat).sort((x, y) => y[1] - x[1]).slice(0, 3);
+    return '<div class="note warn"><div style="margin-bottom:6px"><b>' + esc(a.texto) + '</b></div><div class="small muted" style="margin-bottom:10px">Plano de ' + brl0(pl.plano) + ' (' + fonte + ') · gasto na conta corrente: ' + brl0(v.gasto) + '</div>' +
+      (top.length ? '<div class="small" style="margin-bottom:4px"><b>Onde foi o dinheiro</b></div>' + top.map(([c, val]) => '<div class="row between small" data-act="goCat" data-c="' + esc(c) + '" style="padding:5px 0;cursor:pointer"><span>' + esc(c) + ' · ' + Math.round(val / (v.gasto || 1) * 100) + '%</span><b>' + brl0(val) + '</b></div>').join('') : '') +
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">' + (top[0] ? '<button class="btn small" data-act="goCat" data-c="' + esc(top[0][0]) + '">Ver ' + esc(top[0][0]) + '</button>' : '') + '<button class="btn small ghost" data-act="catsMgr">Definir limites por categoria</button><button class="btn small ghost" data-act="goAjustes">Ajustar renda e plano</button></div></div>';
   }
   function alertItem(a) {
     if (a.tipo === 'decisao') return '<div class="note warn"><div style="margin-bottom:10px">' + esc(a.texto) + '</div><div class="row"><button class="btn small" data-act="decStill" data-id="' + a.id + '">Ainda quero</button><button class="btn small ghost" data-act="decDrop" data-id="' + a.id + '">Desisti</button></div></div>';
@@ -1572,7 +1584,7 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   }
   const A = {
     go: (el) => { closeSheet(); view.name = el.dataset.v; view.selMode = false; view.sel.clear(); render(); window.scrollTo(0, 0); },
-    menu: () => openSheet('<p class="muted small">Conectada como <b>' + esc(nick) + '</b></p><h3 class="serif" style="font-size:30px">Menu</h3><div class="card" style="padding:4px 16px;margin-top:12px">' + [['resumo', 'Visão geral'], ['transacoes', 'Transações'], ['despesas', 'Despesas'], ['decidir', 'Decidir'], ['parcelas', 'Parcelamentos'], ['recorrentes', 'Assinaturas'], ['metas', 'Metas'], ['reserva', 'Reserva de emergência'], ['ajustes', 'Ajustes']].map(([k, l]) => '<button class="menu-item" data-act="go" data-v="' + k + '"><b>' + l + '</b><span class="muted">›</span></button>').join('') + '<button class="menu-item" data-act="novidades"><b>O que tem de novo</b><span class="muted">›</span></button><button class="menu-item" data-act="logout"><b>Sair</b><span class="muted">›</span></button></div>'),
+    menu: () => openSheet('<p class="muted small">Conectada como <b>' + esc(nick) + '</b></p><h3 class="serif" style="font-size:30px">Menu</h3><div class="card" style="padding:4px 16px;margin-top:12px">' + [['resumo', 'Início'], ['transacoes', 'Transações'], ['despesas', 'Despesas'], ['decidir', 'Decidir'], ['parcelas', 'Parcelamentos'], ['recorrentes', 'Assinaturas'], ['metas', 'Metas'], ['reserva', 'Reserva de emergência'], ['ajustes', 'Ajustes']].map(([k, l]) => '<button class="menu-item" data-act="go" data-v="' + k + '"><b>' + l + '</b><span class="muted">›</span></button>').join('') + '<button class="menu-item" data-act="novidades"><b>O que tem de novo</b><span class="muted">›</span></button><button class="menu-item" data-act="logout"><b>Sair</b><span class="muted">›</span></button></div>'),
     toggleTheme: () => { S.settings.tema = isDark() ? 'light' : 'dark'; applyTheme(); save(); render(); },
     mnow: () => { view.month = null; render(); },
     plus: sheetPlus, closeSheet,
@@ -1716,7 +1728,11 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
     decStill: (el) => { const d = S.decisoes.find((x) => x.id === el.dataset.id); if (d) { dec = { step: 3, item: d.item, nec: d.nec || '', preco: String(d.preco), forma: '', parcelas: '6', juros: '', res: null }; d.status = 'ainda'; save(); view.name = 'decidir'; render(); } },
     decDrop: (el) => { const d = S.decisoes.find((x) => x.id === el.dataset.id); if (d) { d.status = 'desisti'; save(); render(); toastMsg('Boa decisão'); } },
     /* ajustes */
-    catsMgr: () => { openSheet('<h3>Categorias</h3><div style="height:8px"></div>' + S.cats.map((c) => '<div class="row" style="margin-bottom:8px"><input type="color" value="' + c.color + '" data-chg="catColor" data-c="' + esc(c.name) + '" style="width:44px;height:44px;border:0;background:none"><input class="input" value="' + esc(c.name) + '" data-chg="catName" data-c="' + esc(c.name) + '"><button class="link" data-act="catDel" data-c="' + esc(c.name) + '">Excluir</button></div>').join('') + '<div class="row"><input class="input" id="catNew" placeholder="Nova categoria"><button class="btn small" data-act="catAdd">Adicionar</button></div>'); },
+    catsMgr: () => {
+      const SEM = ['Receita', 'Transferência', 'Cartão de Crédito', 'A conferir'];
+      openSheet(sheetHead('Categorias', null) + '<p class="muted small" style="margin:0 0 10px">O limite mensal soma para o plano do mês. Deixe vazio para não ter limite.</p>' + S.cats.map((c) => '<div class="item-card" style="margin-bottom:10px;padding:12px"><div class="row"><input type="color" value="' + c.color + '" data-chg="catColor" data-c="' + esc(c.name) + '" style="width:44px;height:44px;border:0;background:none"><input class="input" value="' + esc(c.name) + '" data-chg="catName" data-c="' + esc(c.name) + '"><button class="link" data-act="catDel" data-c="' + esc(c.name) + '">Excluir</button></div>' + (SEM.includes(c.name) ? '' : '<div class="row" style="margin-top:8px"><span class="small muted" style="min-width:92px">Limite mensal</span><input class="input" inputmode="numeric" data-mask="money" placeholder="Sem limite" value="' + (S.budget[c.name] ? fmtIn(S.budget[c.name]) : '') + '" data-chg="budget" data-c="' + esc(c.name) + '">' + (S.budget[c.name] ? '<button class="link" data-act="limDel" data-c="' + esc(c.name) + '">Remover</button>' : '') + '</div>') + '</div>').join('') + '<div class="row"><input class="input" id="catNew" placeholder="Nova categoria"><button class="btn small" data-act="catAdd">Adicionar</button></div>');
+    },
+    limDel: (el) => { delete S.budget[el.dataset.c]; save(); A.catsMgr(); render(); },
     catAdd: () => { const n = $('catNew').value.trim(); if (n && !S.cats.some((c) => c.name.toLowerCase() === n.toLowerCase())) { S.cats.push({ id: E.uid(), name: n, color: '#b03d6e' }); save(); A.catsMgr(); } },
     catDel: (el) => { const n = el.dataset.c; if (S.tx.some((t) => t.cat === n)) return toastMsg('Há lançamentos nessa categoria. Mude-os antes.'); S.cats = S.cats.filter((c) => c.name !== n); save(); A.catsMgr(); },
     exportBk: () => { const { _seen, ...clean } = S; const b = new Blob([JSON.stringify(clean)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'fintrack-backup-' + today() + '.json'; a.click(); },
