@@ -1022,8 +1022,9 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   }
 
   /* ---------- novidades (aparece 1x por atualização) ---------- */
-  const VERSAO = '2026-12-04b';
+  const VERSAO = '2026-12-04c';
   const NOVIDADES = [
+    ['Editar lançamento', 'Agora dá para trocar entre Despesa, Receita e Transferência ao editar. O valor aparece sempre positivo e o tipo define o sinal. O desfazer de envios pede um segundo toque para confirmar.', '2026-12-04c'],
     ['Arquivos', 'Agora há "Extrato da conta corrente" e "Fatura do cartão" separados no botão +, e "Arquivos enviados" (no + e em Ajustes) para desfazer qualquer envio.', '2026-12-04b'],
     ['Mês corrente', 'O app sempre abre no mês atual (Resumo, Transações e Despesas), mesmo que ele ainda não tenha lançamentos.', '2026-12-04'],
     ['Parcelas', 'Agora dá para adicionar parcelamentos na mão e editar ou remover qualquer um, inclusive os que vieram da fatura.', '2026-12-04'],
@@ -1375,8 +1376,8 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
     setTimeout(() => { const i = $('eVal'); if (i) i.focus(); }, 250);
   }
   function sheetEdit(t) {
-    editingId = t.id; sheet_x = { cat: t.cat, conta: t.conta };
-    openSheet(sheetHead('Editar lançamento') + '<div class="item-card"><span class="il">Nome</span><input class="bare nm-in" id="xNome" value="' + esc(t.nome) + '"><span class="il" style="display:block;margin-top:10px">Valor</span><input class="bare big-in" id="xVal" inputmode="numeric" data-mask="money" data-neg value="' + fmtIn(t.valor) + '"><div class="pills"><button class="pill' + (t.conta === 'cartao' ? ' on' : '') + '" data-act="xConta" data-v="cartao">Cartão</button><button class="pill' + (t.conta === 'cc' ? ' on' : '') + '" data-act="xConta" data-v="cc">Conta corrente</button><input class="pill dt" id="xData" type="date" value="' + t.data + '"></div></div>' +
+    editingId = t.id; const tipo0 = t.transfer ? 'transf' : (t.valor > 0 || E.isIncome(t)) ? 'rec' : 'desp'; sheet_x = { cat: t.cat, conta: t.conta, tipo: tipo0, tipo0 };
+    openSheet(sheetHead('Editar lançamento') + '<div class="item-card"><span class="il">Nome</span><input class="bare nm-in" id="xNome" value="' + esc(t.nome) + '"><span class="il" style="display:block;margin-top:10px">Valor</span><input class="bare big-in" id="xVal" inputmode="numeric" data-mask="money" value="' + fmtIn(Math.abs(t.valor)) + '"><div class="seg" id="xTipos" style="margin:12px 0"><button class="' + (sheet_x.tipo === 'desp' ? 'on' : '') + '" data-act="xTipo" data-v="desp">Despesa</button><button class="' + (sheet_x.tipo === 'rec' ? 'on' : '') + '" data-act="xTipo" data-v="rec">Receita</button><button class="' + (sheet_x.tipo === 'transf' ? 'on' : '') + '" data-act="xTipo" data-v="transf">Transferência</button></div><div class="pills"><button class="pill' + (t.conta === 'cartao' ? ' on' : '') + '" data-act="xConta" data-v="cartao">Cartão</button><button class="pill' + (t.conta === 'cc' ? ' on' : '') + '" data-act="xConta" data-v="cc">Conta corrente</button><input class="pill dt" id="xData" type="date" value="' + t.data + '"></div></div>' +
       '<div class="q-row"><b>Isso é o quê?</b></div><div id="xCats">' + catChips(t.cat, 'xCat') + '</div><label class="row small" style="margin:14px 0 0"><input type="checkbox" id="xLearn" checked> Lembrar para lançamentos parecidos</label><div style="height:14px"></div><div class="stack"><button class="btn" data-act="saveEdit">Salvar</button><button class="btn danger" data-act="delTx">Excluir</button></div>');
   }
   let sheet_x = { cat: null, conta: 'cartao' };
@@ -1406,7 +1407,7 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
       pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
       const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise; const pages = [];
       for (let i = 1; i <= doc.numPages; i++) { const pg = await doc.getPage(i); const vp = pg.getViewport({ scale: 1 }); const tc = await pg.getTextContent(); pages.push({ width: vp.width, items: tc.items.map((it) => ({ str: it.str, x: it.transform[4], y: it.transform[5], w: it.width })) }); }
-      if (kind === 'cc') throw new Error('PDF de fatura de cartão. Envie por “Fatura do cartão”.');
+      if (kind === 'cc') throw new Error('Extrato em PDF não é suportado. No app do Itaú, baixe o extrato em Excel, OFX ou CSV.');
       const r = P.parseItauCardPages(pages);
       if (!r.lancamentos.length || !r.resumo.total) throw new Error('Não reconheci essa fatura. Se puder, envie o arquivo da fatura em CSV ou o PDF original do Itaú.');
       const iso = (s) => s ? s.slice(6) + '-' + s.slice(3, 5) + '-' + s.slice(0, 2) : null;
@@ -1494,8 +1495,8 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   }
   function legacyGroups() {
     const known = new Set(); (S.imports || []).forEach((i) => i.ids.forEach((x) => known.add(x)));
-    const g = {}; S.tx.forEach((t) => { if (['fatura', 'extrato', 'print'].includes(t.origem) && !known.has(t.id)) { const k = t.origem + '|' + t.conta + '|' + (t.fat || t.data.slice(0, 7)); (g[k] = g[k] || []).push(t.id); } });
-    return Object.entries(g).map(([k, ids]) => { const [o, c, m] = k.split('|'); return { k, ids, label: (o === 'fatura' ? 'Fatura' : o === 'print' ? 'Print' : 'Extrato') + ' · ' + (c === 'cartao' ? 'cartão' : 'conta corrente') + ' · ' + m.slice(5) + '/' + m.slice(0, 4) }; });
+    const g = {}; S.tx.forEach((t) => { if (['fatura', 'extrato', 'print'].includes(t.origem) && !known.has(t.id)) { const k = t.origem + '|' + t.conta + '|' + (t.fat ? 'F' : 'S') + (t.fat || t.data.slice(0, 7)); (g[k] = g[k] || []).push(t.id); } });
+    return Object.entries(g).map(([k, ids]) => { const [o, c, mm] = k.split('|'); const m = mm.slice(1); return { k, ids, label: (o === 'fatura' ? 'Fatura' : o === 'print' ? 'Print' : 'Extrato') + (mm[0] === 'S' && o !== 'print' ? ' (arquivo sem fatura)' : '') + ' · ' + (c === 'cartao' ? 'cartão' : 'conta corrente') + ' · ' + m.slice(5) + '/' + m.slice(0, 4) }; });
   }
   function sheetImports() {
     const L = (S.imports || []).slice().reverse(), G = legacyGroups();
@@ -1529,6 +1530,11 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   }
 
   /* ---------- ações ---------- */
+  function confirmTap(el, fn) {
+    if (el.dataset.armed) { fn(); return; }
+    el.dataset.armed = '1'; const old = el.textContent; el.textContent = 'Toque de novo para confirmar';
+    setTimeout(() => { if (el.isConnected) { delete el.dataset.armed; el.textContent = old; } }, 4000);
+  }
   const A = {
     go: (el) => { closeSheet(); view.name = el.dataset.v; view.selMode = false; view.sel.clear(); render(); window.scrollTo(0, 0); },
     menu: () => openSheet('<p class="muted small">Conectada como <b>' + esc(nick) + '</b></p><h3 class="serif" style="font-size:30px">Menu</h3><div class="card" style="padding:4px 16px;margin-top:12px">' + [['resumo', 'Visão geral'], ['transacoes', 'Transações'], ['despesas', 'Despesas'], ['decidir', 'Decidir'], ['parcelas', 'Parcelamentos'], ['recorrentes', 'Assinaturas'], ['metas', 'Metas'], ['reserva', 'Reserva de emergência'], ['ajustes', 'Ajustes']].map(([k, l]) => '<button class="menu-item" data-act="go" data-v="' + k + '"><b>' + l + '</b><span class="muted">›</span></button>').join('') + '<button class="menu-item" data-act="novidades"><b>O que tem de novo</b><span class="muted">›</span></button><button class="menu-item" data-act="logout"><b>Sair</b><span class="muted">›</span></button></div>'),
@@ -1543,7 +1549,7 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
     prSave,
     pickFile: () => { closeSheet(); pickKind = 'cartao'; $('fileIn').value = ''; $('fileIn').click(); },
     pickExtrato: () => { closeSheet(); pickKind = 'cc'; $('fileIn').value = ''; $('fileIn').click(); },
-    importsMgr: sheetImports, impUndo: (el) => { if (confirm('Desfazer esse envio? Os lançamentos dele serão removidos.')) undoImport(el.dataset.id); }, impUndoL: (el) => { if (confirm('Remover esses lançamentos?')) undoLegacy(el.dataset.id); },
+    importsMgr: sheetImports, impUndo: (el) => confirmTap(el, () => undoImport(el.dataset.id)), impUndoL: (el) => confirmTap(el, () => undoLegacy(el.dataset.id)),
     fatPaga: (el) => { const f = S.faturas.find((x) => x.vencimento === el.dataset.v); if (f) { f.paga = true; save(); render(); toastMsg('Fatura marcada como paga'); } },
     newExpense: sheetExpense, newIncome: sheetIncome,
     saveIncome: () => { const v = parseBR($('iVal').value), nome = $('iNome').value.trim() || 'Receita'; if (!(v > 0)) return toastMsg('Informe o valor.'); E.addManual(S, { data: $('iData').value || today(), nome, valor: v, receita: true }); save(); closeSheet(); view.month = null; render(); toastMsg('Receita lançada'); },
@@ -1558,14 +1564,21 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
       if (view.selMode) { view.sel.has(t.id) ? view.sel.delete(t.id) : view.sel.add(t.id); render(); } else sheetEdit(t);
     },
     xCat: (el) => { sheet_x.cat = el.dataset.c; $('xCats').innerHTML = catChips(sheet_x.cat, 'xCat'); },
+    xTipo: (el) => { sheet_x.tipo = el.dataset.v; [...el.parentNode.children].forEach((b) => b.classList.toggle('on', b === el)); },
     xConta: (el) => { sheet_x.conta = el.dataset.v; [...el.parentNode.children].forEach((b) => b.classList.toggle('on', b === el)); },
     saveEdit: () => {
-      const t = S.tx.find((x) => x.id === editingId); if (!t) return; const v = parseBR($('xVal').value); if (isNaN(v)) return toastMsg('Valor inválido.');
-      t.nome = $('xNome').value.trim() || t.nome; t.valor = v; t.data = $('xData').value || t.data; t.conta = sheet_x.conta;
+      const t = S.tx.find((x) => x.id === editingId); if (!t) return; const v = Math.abs(parseBR($('xVal').value)); if (isNaN(v) || !v) return toastMsg('Valor inválido.');
+      t.nome = $('xNome').value.trim() || t.nome; t.data = $('xData').value || t.data; t.conta = sheet_x.conta;
+      const tp = sheet_x.tipo;
+      if (tp === 'transf') t.valor = (t.valor < 0 ? -1 : 1) * v; else if (tp === 'rec') t.valor = v; else t.valor = -v;
+      t.transfer = tp === 'transf';
+      if (tp === 'transf') { t.cat = 'Transferência'; sheet_x.cat = null; }
+      else if (tp !== sheet_x.tipo0) { if (tp === 'rec') { if (!sheet_x.cat || sheet_x.cat === 'Transferência') sheet_x.cat = t.conta === 'cc' ? 'Receita' : (t.cat === 'Transferência' ? 'Outros' : t.cat); } else if (!sheet_x.cat || sheet_x.cat === 'Receita' || sheet_x.cat === 'Transferência') sheet_x.cat = 'Outros'; }
+      if (t.cat === 'Receita' && tp === 'desp') t.cat = 'Outros';
       if (sheet_x.cat) { if ($('xLearn').checked) E.learn(S, t, sheet_x.cat); else t.cat = sheet_x.cat; }
       save(); closeSheet(); render();
     },
-    delTx: () => { if (!confirm('Excluir este lançamento?')) return; S.tx = S.tx.filter((x) => x.id !== editingId); save(); closeSheet(); render(); },
+    delTx: (el) => confirmTap(el, () => { S.tx = S.tx.filter((x) => x.id !== editingId); save(); closeSheet(); render(); }),
     mprev: () => { view.month = E.addMonths(currentMonth(), -1); render(); }, mnext: () => { view.month = E.addMonths(currentMonth(), 1); render(); },
     periodo: (el) => { view.periodo = el.dataset.v; render(); }, tipo: (el) => { view.tipo = el.dataset.v; render(); },
     catAll: () => { view.catAll = !view.catAll; render(); },
