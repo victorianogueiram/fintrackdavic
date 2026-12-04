@@ -710,7 +710,7 @@ window.FT_CONFIG = {
   function parcelamentos(S, today) {
     const series = {};
     S.tx.filter(t => t.parcela && t.conta === 'cartao').forEach(t => {
-      const k = ruleKey(t.nomeOrig || t.nome) + '|' + t.parcela.de + '|' + r2(Math.abs(t.valor)).toFixed(0);
+      const k = String(t.nomeOrig || t.nome).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) + '|' + t.parcela.de + '|' + r2(Math.abs(t.valor)).toFixed(0); // nomes de faturas diferentes variam no final
       const cur = series[k];
       if (!cur || t.parcela.n > cur.n) series[k] = { key: k, manual: false, nome: t.nome, n: t.parcela.n, de: t.parcela.de, valor: Math.abs(t.valor), proximo: addMonths(t.fat || ym(t.data), 1), cat: t.cat };
     });
@@ -1042,8 +1042,9 @@ window.FT_ICONS = {"fork-knife":"<path d=\"M74,88V40a6,6,0,0,1,12,0V88a6,6,0,0,1
   }
 
   /* ---------- novidades (aparece 1x por atualização) ---------- */
-  const VERSAO = '2026-12-04d';
+  const VERSAO = '2026-12-04e';
   const NOVIDADES = [
+    ['Parcelas', 'Parcelas da mesma compra que vinham de faturas diferentes com nomes levemente diferentes não aparecem mais duplicadas.', '2026-12-04e'],
     ['Arquivos', 'Pagamento de fatura vindo do extrato agora é tratado como transferência (não conta como gasto). Corrigi lançamentos do extrato que tinham ficado como cartão e nomes com acento quebrado. Excluir lançamentos também pede um segundo toque.', '2026-12-04d'],
     ['Editar lançamento', 'Agora dá para trocar entre Despesa, Receita e Transferência ao editar. O valor aparece sempre positivo e o tipo define o sinal. O desfazer de envios pede um segundo toque para confirmar.', '2026-12-04c'],
     ['Arquivos', 'Agora há "Extrato da conta corrente" e "Fatura do cartão" separados no botão +, e "Arquivos enviados" (no + e em Ajustes) para desfazer qualquer envio.', '2026-12-04b'],
